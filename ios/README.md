@@ -2,7 +2,7 @@
 
 A Bluetooth LE mouse and keyboard, iOS 16 or newer. Nothing to install on the other device.
 
-**State, 30 December 2026: written on Windows, never compiled and never tried on an iPhone.** Expect small corrections at the first build.
+**State, 30 December 2026: it builds and its tests pass on GitHub's Mac, but it has never been tried on a real iPhone.** Whether pairing works is not known yet.
 
 Has: Mouse, Motion (Point, Hand, Tilt), keyboard with 21 layouts, shortcuts, media keys. Not yet: Desk, the drawing pen with pressure, the laptop screen.
 

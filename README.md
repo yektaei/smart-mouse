@@ -66,7 +66,7 @@ Linux: your user needs write access to `/dev/uinput`, and the package `python3-t
 
 ## iPhone and the app stores
 
-- `ios/`: the iPhone and iPad version (written, not yet built, see its README)
+- `ios/`: the iPhone and iPad version (builds and passes its tests, never tried on a real iPhone, see its README)
 - `store/`: texts, pictures and privacy policy for the stores
 
 ## Licence
