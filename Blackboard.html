@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<title>Blackboard</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--board:#18211c;--bar:#232e27;--line:#46554b;--ink:#f4f1e8;--soft:#aebbb1}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--board);color:var(--ink);font:15px/1.3 system-ui,sans-serif;user-select:none}
+#wrap,canvas{position:fixed;inset:0;width:100%;height:100%}
+#wrap{touch-action:none;cursor:none}
+#wrap.lines{background:repeating-linear-gradient(transparent 0 47px,#ffffff14 47px 48px)}
+canvas{pointer-events:none}
+#bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:8px;background:var(--bar);border:1px solid var(--line);border-radius:12px;max-width:calc(100% - 16px);overflow-x:auto}
+#bar.away{pointer-events:none;opacity:.15}
+button{font:inherit;color:inherit;min-height:44px;min-width:44px;padding:0 12px;background:none;border:1px solid transparent;border-radius:8px;white-space:nowrap}
+button:hover{border-color:var(--line)}
+button[aria-pressed=true]{background:var(--ink);color:#18211c}
+button:disabled{opacity:.35}
+:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.chalk{padding:0;display:grid;place-items:center}
+.chalk i{width:22px;height:22px;border-radius:50%;background:var(--c)}
+.chalk[aria-pressed=true]{background:none;border-color:var(--ink)}
+hr{width:1px;height:28px;border:0;background:var(--line);margin:0 4px;flex:none}
+#meter{position:fixed;right:14px;top:10px;color:var(--soft);font-variant-numeric:tabular-nums;pointer-events:none}
+#hint{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);font-size:18px;pointer-events:none;text-align:center;padding:0 24px}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="ink"></canvas><canvas id="live"></canvas></div>
+<p id="hint">Press Full screen, then write with the phone's pen.</p>
+<div id="meter"></div>
+<div id="bar" role="toolbar" aria-label="Board tools">
+  <button id="erase" aria-pressed="false">Eraser</button><hr>
+  <button data-w="3" aria-pressed="false">Thin</button><button data-w="5" aria-pressed="true">Medium</button><button data-w="10" aria-pressed="false">Thick</button><hr>
+  <button id="undo">Undo</button><button id="redo">Redo</button><button id="clear">Clear</button><hr>
+  <button id="lines" aria-pressed="false">Lines</button><button id="save">Save picture</button><button id="full">Full screen</button>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), wrap = $("wrap"), bar = $("bar");
+const ink = $("ink"), live = $("live"), ic = ink.getContext("2d"), lc = live.getContext("2d", { desynchronized: true });
+const CHALK = [["White", "#f4f1e8"], ["Yellow", "#f7d774"], ["Pink", "#f59db0"], ["Blue", "#8fc7f5"], ["Green", "#9ddb9a"]];
+let color = CHALK[0][1], width = 5, erasing = false, W = 0, H = 0, dpr = 1, cur = null, drawnTo = 0, hover = null, queued = false;
+let acts = [], gone = [];                         // each: {c, w, e, p:[x,y,pressure...]} or {clear:true}; x and y are parts of the board height
+
+CHALK.forEach(([name, c], i) => {
+  const b = document.createElement("button"); b.className = "chalk"; b.title = name + " chalk"; b.setAttribute("aria-label", name + " chalk");
+  b.setAttribute("aria-pressed", i === 0); const d = document.createElement("i"); d.style.setProperty("--c", c); b.append(d);
+  b.onclick = () => { color = c; setErase(false); for (const o of document.querySelectorAll(".chalk")) o.setAttribute("aria-pressed", o === b); };
+  bar.insertBefore(b, $("erase"));
+});
+function setErase(on) { erasing = on; $("erase").setAttribute("aria-pressed", on); }
+
+// ---- drawing: smooth curves through the midpoints, width follows pressure ----
+const thick = (s, p) => s.e ? s.w * 9 * H / 900 : s.w * (0.35 + 1.15 * p) * H / 900;
+function paint(c, s, from = 0) {
+  const p = s.p, n = p.length / 3;
+  c.lineCap = c.lineJoin = "round"; c.strokeStyle = c.fillStyle = s.e ? "#000" : s.c;
+  c.globalCompositeOperation = s.e ? "destination-out" : "source-over";
+  const X = i => p[i * 3] * H, Y = i => p[i * 3 + 1] * H, T = i => thick(s, p[i * 3 + 2]);
+  if (from === 0 && n) { c.beginPath(); c.arc(X(0), Y(0), T(0) / 2, 0, 7); c.fill(); }
+  for (let i = Math.max(1, from); i < n; i++) {
+    const ax = i > 1 ? (X(i - 2) + X(i - 1)) / 2 : X(0), ay = i > 1 ? (Y(i - 2) + Y(i - 1)) / 2 : Y(0);
+    c.lineWidth = (T(i - 1) + T(i)) / 2; c.beginPath(); c.moveTo(ax, ay);
+    c.quadraticCurveTo(X(i - 1), Y(i - 1), (X(i - 1) + X(i)) / 2, (Y(i - 1) + Y(i)) / 2); c.stroke();
+  }
+  return n;
+}
+function tail(c, s) {                              // from the last midpoint to the pen itself
+  const p = s.p, n = p.length / 3; if (n < 2 || s.e) return;
+  c.strokeStyle = s.c; c.lineCap = "round"; c.lineWidth = thick(s, p[n * 3 - 1]); c.beginPath();
+  c.moveTo((p[n * 3 - 6] + p[n * 3 - 3]) / 2 * H, (p[n * 3 - 5] + p[n * 3 - 2]) / 2 * H); c.lineTo(p[n * 3 - 3] * H, p[n * 3 - 2] * H); c.stroke();
+}
+function end(s) { ic.globalCompositeOperation = "source-over"; tail(ic, s); }
+function redrawAll() {
+  ic.globalCompositeOperation = "source-over"; ic.clearRect(0, 0, W, H);
+  let start = 0; acts.forEach((a, i) => { if (a.clear) start = i + 1; });
+  for (const s of acts.slice(start)) { paint(ic, s); end(s); }
+  $("undo").disabled = !acts.length; $("redo").disabled = !gone.length;
+}
+function frame() {
+  queued = false;
+  if (cur) { drawnTo = Math.max(1, paint(ic, cur, drawnTo)); if (cur.p.length <= 3) drawnTo = 1; }
+  lc.clearRect(0, 0, W, H);
+  if (cur) tail(lc, cur);
+  if (hover) {
+    const r = erasing || hover.e ? thick({ e: 1, w: width }, 0) / 2 : 3;
+    lc.strokeStyle = lc.fillStyle = erasing ? "#f4f1e8" : color; lc.lineWidth = 1.5; lc.beginPath(); lc.arc(hover.x, hover.y, r, 0, 7);
+    erasing || hover.e ? lc.stroke() : lc.fill();
+  }
+}
+const ask = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+function size() {
+  dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  for (const c of [ink, live]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0); }
+  redrawAll();
+}
+addEventListener("resize", () => { finish(); size(); });
+
+// ---- input ----
+let id = null, times = [];
+const isEraser = e => e.pointerType === "pen" && (e.buttons & 32 || e.button === 5);
+function add(e) { cur.p.push(e.clientX / H, e.clientY / H, e.pointerType === "pen" ? e.pressure || 0.01 : 0.5); }
+wrap.addEventListener("pointerdown", e => {
+  if (cur || (e.button !== 0 && !isEraser(e))) return;
+  e.preventDefault(); $("hint").hidden = true; $("hint").style.display = "none"; id = e.pointerId; try { wrap.setPointerCapture(id); } catch {}
+  cur = { c: color, w: width, e: erasing || isEraser(e) ? 1 : 0, p: [] }; drawnTo = 0; add(e); times = [e.timeStamp]; bar.classList.add("away"); ask();
+});
+wrap.addEventListener("pointermove", e => {
+  hover = e.pointerType === "touch" ? null : { x: e.clientX, y: e.clientY, e: isEraser(e) };
+  if (cur && e.pointerId === id) {
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const q of list.length ? list : [e]) { add(q); times.push(q.timeStamp); }
+  }
+  ask();
+});
+function finish(e) {
+  if (!cur || (e && e.pointerId !== id)) return;
+  paint(ic, cur, drawnTo); end(cur); acts.push(cur); gone = []; cur = null; bar.classList.remove("away");
+  $("undo").disabled = false; $("redo").disabled = true;
+  if (times.length > 25) {
+    const gaps = times.slice(1).map((t, i) => t - times[i]), all = times[times.length - 1] - times[0]; gaps.sort((a, b) => a - b);
+    $("meter").textContent = `${Math.round((times.length - 1) / all * 1000)} points per second, longest pause ${Math.round(gaps[gaps.length - 1])} ms`;
+  }
+  keep(); ask();
+}
+wrap.addEventListener("pointerup", finish); wrap.addEventListener("pointercancel", finish);
+wrap.addEventListener("pointerleave", () => { hover = null; ask(); });
+wrap.addEventListener("contextmenu", e => e.preventDefault());
+
+// ---- tools ----
+const undo = () => { finish(); if (acts.length) { gone.push(acts.pop()); redrawAll(); keep(); } };
+const redo = () => { if (gone.length) { acts.push(gone.pop()); redrawAll(); keep(); } };
+$("undo").onclick = undo; $("redo").onclick = redo;
+$("clear").onclick = () => { if (acts.length && !acts[acts.length - 1].clear) { acts.push({ clear: true }); gone = []; redrawAll(); keep(); } };   // Undo brings it back
+$("erase").onclick = () => setErase(!erasing);
+for (const b of document.querySelectorAll("[data-w]")) b.onclick = () => { width = +b.dataset.w; for (const o of document.querySelectorAll("[data-w]")) o.setAttribute("aria-pressed", o === b); };
+$("lines").onclick = () => $("lines").setAttribute("aria-pressed", wrap.classList.toggle("lines"));
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+$("save").onclick = () => {
+  const c = document.createElement("canvas"); c.width = ink.width; c.height = ink.height; const x = c.getContext("2d");
+  x.fillStyle = "#18211c"; x.fillRect(0, 0, c.width, c.height); x.drawImage(ink, 0, 0);
+  c.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `blackboard-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+};
+addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redo(); }
+});
+
+// ---- the board survives closing the page ----
+let saver = 0;
+function keep() { clearTimeout(saver); saver = setTimeout(store, 600); }
+function store() {
+  let start = 0; acts.forEach((a, i) => { if (a.clear) start = i + 1; });
+  try { localStorage.setItem("board", JSON.stringify(acts.slice(start), (k, v) => typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v)); } catch {}
+}
+addEventListener("pagehide", store);
+try { acts = JSON.parse(localStorage.getItem("board") || "[]"); if (!Array.isArray(acts)) acts = []; } catch { acts = []; }
+if (acts.length) $("hint").style.display = "none";
+size();
+</script>
+</body>
+</html>

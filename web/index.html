@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14181d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Smart-Mouse</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="work" hidden>
+  <nav id="bar">
+    <div id="tabs" role="tablist">
+      <button role="tab" data-mode="pad">Touchpad</button>
+      <button role="tab" data-mode="draw">Draw</button>
+      <button role="tab" data-mode="screen">Screen</button>
+    </div>
+    <div id="tools">
+      <button id="undo">Undo</button>
+      <button id="redo">Redo</button>
+      <button id="barrel" aria-pressed="false">Right-click</button>
+      <button id="look" aria-pressed="false">Zoom</button>
+      <button id="type">Keyboard</button>
+      <button id="more">Settings</button>
+    </div>
+  </nav>
+  <section id="stage">
+    <canvas id="picture"></canvas>
+    <canvas id="ink"></canvas>
+    <p id="hint"></p>
+    <div id="buttons"><button data-b="0">Left</button><button data-b="1">Right</button></div>
+  </section>
+  <form id="typing" hidden>
+    <input id="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type here, then Send" aria-label="Text to send">
+    <button type="submit">Send</button>
+    <div id="keys">
+      <button type="button" data-k="enter">Enter</button><button type="button" data-k="backspace">Delete</button>
+      <button type="button" data-k="tab">Tab</button><button type="button" data-k="esc">Esc</button>
+      <button type="button" data-k="left">←</button><button type="button" data-k="up">↑</button>
+      <button type="button" data-k="down">↓</button><button type="button" data-k="right">→</button>
+      <button type="button" data-k="copy">Copy</button><button type="button" data-k="paste">Paste</button>
+    </div>
+  </form>
+  <dialog id="settings">
+    <h2>Settings</h2>
+    <label>Pointer speed <input type="range" id="speed" min="0.4" max="3" step="0.1"></label>
+    <label>Scroll speed <input type="range" id="scroll" min="0.4" max="3" step="0.1"></label>
+    <label>Pen pressure <span>light to firm</span><input type="range" id="firm" min="0.4" max="2.2" step="0.1"></label>
+    <label class="tick"><input type="checkbox" id="palm"> Ignore fingers once the pen is used</label>
+    <button id="full">Full screen</button>
+    <p id="link"></p>
+    <button id="bye" class="warn">Disconnect</button>
+    <button id="shut">Close</button>
+  </dialog>
+</main>
+<main id="door">
+  <h1>Smart-Mouse</h1>
+  <p id="say">Connecting to the laptop…</p>
+  <form id="pair" hidden>
+    <label for="code">Code shown on the laptop</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="ABCDE-FGHJK">
+    <button type="submit">Connect</button>
+  </form>
+  <button id="again" hidden>Try again</button>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

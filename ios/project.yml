@@ -1,0 +1,44 @@
+# XcodeGen makes SmartMouse.xcodeproj from this file:  brew install xcodegen && xcodegen
+name: SmartMouse
+options:
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Permanent once the app is in the store. Choose your own before the first upload.
+    PRODUCT_BUNDLE_IDENTIFIER: com.yourname.smartmouse
+targets:
+  SmartMouse:
+    type: application
+    platform: iOS
+    sources: [SmartMouse]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: SmartMouse/Info.plist
+      properties:
+        CFBundleDisplayName: Smart-Mouse
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSBluetoothAlwaysUsageDescription: Smart-Mouse uses Bluetooth to work as the mouse and keyboard of your computer, tablet or TV.
+        NSMotionUsageDescription: Smart-Mouse turns the movement of the phone into pointer movement.
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  SmartMouseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: SmartMouse }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SmartMouse:
+    build: { targets: { SmartMouse: all, SmartMouseTests: [test] } }
+    test: { targets: [SmartMouseTests] }

@@ -1,0 +1,28 @@
+# never public: signing keys and passwords
+*.p12
+*.p8
+*.pfx
+*.pem
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+*signing*
+.env*
+phones.json
+
+# made on this computer
+__pycache__/
+delay_result.json
+*.apk
+*.aab
+*.idsig
+/release/
+/ios/*.xcodeproj/
+/ios/SmartMouse/Info.plist
+.vscode/
+.idea/
+.claude/
+
+# own notes
+/store/PUBLISH.md

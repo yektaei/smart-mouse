@@ -1,0 +1,47 @@
+# Builds and tests the iPhone app on a Mac at GitHub, so no own Mac is needed.
+# "upload" also sends it to App Store Connect (TestFlight). It needs these secrets in an environment named app-store,
+# with yourself as required reviewer, so nothing is sent without your click:
+#   TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (text of the App Store Connect API key, role Admin)
+name: iPhone app
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      upload: { description: Send to App Store Connect, type: boolean, default: false }
+permissions: { contents: read }
+defaults: { run: { working-directory: ios } }
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - run: brew install xcodegen && xcodegen
+      - name: Build and test in the simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          xcodebuild test -project SmartMouse.xcodeproj -scheme SmartMouse -destination "id=$id" CODE_SIGNING_ALLOWED=NO
+  upload:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload
+    needs: test
+    environment: app-store
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - run: brew install xcodegen && xcodegen
+      - name: Archive and upload
+        env:
+          TEAM: ${{ secrets.TEAM_ID }}
+          KEY: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s' "$P8" > "$RUNNER_TEMP/key.p8"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild archive -project SmartMouse.xcodeproj -scheme SmartMouse -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${auth[@]}"
+          cat > "$RUNNER_TEMP/export.plist" <<X
+          <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string></dict></plist>
+          X
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${auth[@]}"
+          rm -f "$RUNNER_TEMP/key.p8"
